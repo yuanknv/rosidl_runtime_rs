@@ -85,6 +85,6 @@ fn main() {
         compile_sequence_abi_probe(&ament_prefix_path_list);
     }
 
-    // Invalidate the built crate whenever this script changes
+    println!("cargo:rerun-if-env-changed=AMENT_PREFIX_PATH");
     println!("cargo:rerun-if-changed=build.rs");
 }

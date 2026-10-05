@@ -4,6 +4,7 @@ version = "0.7.0"
 # This project is not military-sponsored, Jacob's employment contract just requires him to use this email address
 authors = ["Esteve Fernandez <esteve@apache.org>", "Nikolai Morin <nnmmgit@gmail.com>", "Jacob Hassold <jacob.a.hassold.civ@army.mil>"]
 edition = "2021"
+rust-version = "1.85"
 license = "Apache-2.0"
 description = "Message generation code shared by Rust projects in ROS 2"
 
@@ -13,12 +14,16 @@ path = "src/lib.rs"
 # Please keep the list of dependencies alphabetically sorted,
 # and also state why each dependency is needed.
 [dependencies]
+# Backend-neutral buffer storage and primitive sequences.
+rosidl_buffer_rs = { version = "0.1", optional = true }
 # Optional dependency for making it possible to convert messages to and from
 # formats such as JSON, YAML, Pickle, etc.
 serde = { version = "1", optional = true }
 
 [features]
 default = []
+rosidl-buffer = ["dep:rosidl_buffer_rs"]
+serde = ["dep:serde", "rosidl_buffer_rs?/serde"]
 # This feature is solely for the purpose of being able to generate documentation without a ROS installation
 # The only intended usage of this feature is for docs.rs builders to work, and is not intended to be used by end users
 use_ros_shim = []
@@ -41,7 +46,6 @@ cc = { version = "1", optional = true }
 cfg-if = "1.0.0"
 # Reads the --cfg ros_distro flag under the ROS shim (matches rclrs)
 rustflags = "0.1"
-
 [package.metadata.docs.rs]
 features = ["use_ros_shim"]
 # build.rs reads this via rustflags under use_ros_shim (same pattern as rclrs)

@@ -1,7 +1,6 @@
 cfg_if::cfg_if! {
     if #[cfg(not(feature="use_ros_shim"))] {
         use std::env;
-        use std::path::Path;
 
         const AMENT_PREFIX_PATH: &str = "AMENT_PREFIX_PATH";
 
@@ -15,12 +14,33 @@ cfg_if::cfg_if! {
                 );
             }
         }
+
+        /// Compiles the probe that reports the layout of the installed C
+        /// sequence structs, so that the tests can check `Sequence<T>` against
+        /// this ROS installation instead of against a Rust recreation of those
+        /// structs.
+        #[cfg(feature = "abi_check")]
+        fn compile_sequence_abi_probe(ament_prefix_path_list: &str) {
+            let mut probe = cc::Build::new();
+            for ament_prefix_path in env::split_paths(ament_prefix_path_list) {
+                // Iron and later nest the headers of a package one level
+                // deeper, so offer both conventions and let the compiler pick.
+                let include_path = ament_prefix_path.join("include");
+                probe.include(include_path.join("rosidl_runtime_c"));
+                probe.include(include_path.join("builtin_interfaces"));
+                probe.include(include_path);
+            }
+            probe
+                .file("src/sequence_abi.c")
+                .compile("rosidl_rs_sequence_abi");
+
+            println!("cargo:rustc-cfg=has_c_abi_probe");
+        }
     }
 }
 
-// Gate the primitive-sequence layout on the ROS distro, like other distro
-// differences in rclrs (starting with Lyrical, primitive sequences carry extra
-// ABI flags; see `Sequence`/`BufferFlags`).
+// The documentation shim selects its sequence ABI from the ROS distro;
+// native builds inspect the installed headers.
 const ROS_DISTRO: &str = "ROS_DISTRO";
 const KNOWN_DISTROS: &[&str] = &["humble", "jazzy", "kilted", "lyrical", "rolling"];
 
@@ -44,19 +64,28 @@ fn get_ros_distro() -> String {
 }
 
 fn main() {
+    println!(
+        "cargo:rustc-check-cfg=cfg(ros_distro, values(\"{}\"))",
+        KNOWN_DISTROS.join("\", \"")
+    );
+    let ros_distro = get_ros_distro();
+    println!("cargo:rustc-cfg=ros_distro=\"{ros_distro}\"");
     println!("cargo:rustc-check-cfg=cfg(rosidl_buffer_abi)");
     println!("cargo:rerun-if-env-changed=AMENT_PREFIX_PATH");
-    #[cfg(all(feature = "use_ros_shim", feature = "rosidl-buffer"))]
-    println!("cargo:rustc-cfg=rosidl_buffer_abi");
+    #[cfg(feature = "use_ros_shim")]
+    if !matches!(ros_distro.as_str(), "humble" | "jazzy" | "kilted") {
+        println!("cargo:rustc-cfg=rosidl_buffer_abi");
+    }
+    println!("cargo:rerun-if-env-changed={ROS_DISTRO}");
+    println!("cargo:rustc-check-cfg=cfg(has_c_abi_probe)");
 
     #[cfg(not(feature = "use_ros_shim"))]
     {
         let ament_prefix_path_list = get_env_var_or_abort(AMENT_PREFIX_PATH);
-        let header = ament_prefix_path_list
-            .split(':')
+        let header = env::split_paths(&ament_prefix_path_list)
             .flat_map(|prefix| {
                 ["include/rosidl_runtime_c", "include"].map(|include| {
-                    Path::new(prefix)
+                    prefix
                         .join(include)
                         .join("rosidl_runtime_c/primitives_sequence.h")
                 })
@@ -70,17 +99,66 @@ fn main() {
         if buffer_abi {
             println!("cargo:rustc-cfg=rosidl_buffer_abi");
         }
+        #[cfg(feature = "rosidl-buffer")]
         assert!(
-            !cfg!(feature = "rosidl-buffer") || buffer_abi,
+            buffer_abi,
             "rosidl-buffer requires buffer-enabled rosidl_runtime_c headers"
         );
 
-        for ament_prefix_path in ament_prefix_path_list.split(':') {
-            let library_path = Path::new(ament_prefix_path).join("lib");
+        for ament_prefix_path in env::split_paths(&ament_prefix_path_list) {
+            let library_path = ament_prefix_path.join("lib");
             println!("cargo:rustc-link-search=native={}", library_path.display());
         }
+
+        #[cfg(feature = "abi_check")]
+        compile_sequence_abi_probe(&ament_prefix_path_list);
+
+        #[cfg(feature = "rosidl-buffer")]
+        build_buffer_bridge(&ament_prefix_path_list);
     }
 
     // Invalidate the built crate whenever this script changes
     println!("cargo:rerun-if-changed=build.rs");
+}
+
+#[cfg(all(feature = "rosidl-buffer", not(feature = "use_ros_shim")))]
+fn build_buffer_bridge(ament_prefix_path: &str) {
+    let prefixes: Vec<_> = std::env::split_paths(ament_prefix_path).collect();
+    let buffer_include = prefixes
+        .iter()
+        .flat_map(|prefix| [prefix.join("include/rosidl_buffer"), prefix.join("include")])
+        .find(|directory| directory.join("rosidl_buffer/buffer.hpp").is_file())
+        .expect("rosidl_buffer headers are missing from AMENT_PREFIX_PATH");
+    cxx_build::CFG.exported_header_dirs.push(&buffer_include);
+    cxx_build::bridge("src/native.rs")
+        .file("src/buffer_bridge.cpp")
+        .include(&buffer_include)
+        .std("c++20")
+        .compile("rosidl_runtime_rs_buffer_bridge");
+
+    for library in ["rosidl_buffer", "rosidl_runtime_c"] {
+        let library_path = prefixes
+            .iter()
+            .map(|prefix| prefix.join("lib"))
+            .find(|directory| {
+                [
+                    format!("lib{library}.so"),
+                    format!("lib{library}.dylib"),
+                    format!("{library}.lib"),
+                ]
+                .iter()
+                .any(|name| directory.join(name).is_file())
+            })
+            .unwrap_or_else(|| panic!("{library} is missing from AMENT_PREFIX_PATH"));
+        println!("cargo:rustc-link-search=native={}", library_path.display());
+        println!("cargo:rustc-link-lib={library}");
+    }
+    println!("cargo:rerun-if-changed={}", buffer_include.display());
+    for file in [
+        "src/native.rs",
+        "src/buffer_bridge.cpp",
+        "src/buffer_bridge.hpp",
+    ] {
+        println!("cargo:rerun-if-changed={file}");
+    }
 }

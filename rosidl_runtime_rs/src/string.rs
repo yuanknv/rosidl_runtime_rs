@@ -264,18 +264,16 @@ macro_rules! string_impl {
         // `String`/`U16String` sequences come from the SAME
         // ROSIDL_RUNTIME_C__PRIMITIVE_SEQUENCE macro as the primitive ones
         // (rosidl_runtime_c/string.h), so they carry the flags too.
-        #[cfg(not(any(ros_distro = "humble", ros_distro = "jazzy", ros_distro = "kilted")))]
+        #[cfg(rosidl_buffer_abi)]
         impl SequenceLayout for $string {
             type LayoutTail = crate::BufferFlags;
         }
-        #[cfg(any(ros_distro = "humble", ros_distro = "jazzy", ros_distro = "kilted"))]
+        #[cfg(not(rosidl_buffer_abi))]
         impl SequenceLayout for $string {
             type LayoutTail = ();
         }
 
         impl SequenceAlloc for $string {
-            type SequenceMetadata = crate::NativeSequenceMetadata;
-
             fn sequence_init(seq: &mut Sequence<Self>, size: usize) -> bool {
                 // SAFETY: There are no special preconditions to the sequence_init function.
                 unsafe { $sequence_init(seq as *mut _, size) }
@@ -402,18 +400,16 @@ impl<const N: usize> Display for BoundedString<N> {
 }
 
 // A bounded string sequence is the same C struct as the unbounded one.
-#[cfg(not(any(ros_distro = "humble", ros_distro = "jazzy", ros_distro = "kilted")))]
+#[cfg(rosidl_buffer_abi)]
 impl<const N: usize> SequenceLayout for BoundedString<N> {
     type LayoutTail = crate::BufferFlags;
 }
-#[cfg(any(ros_distro = "humble", ros_distro = "jazzy", ros_distro = "kilted"))]
+#[cfg(not(rosidl_buffer_abi))]
 impl<const N: usize> SequenceLayout for BoundedString<N> {
     type LayoutTail = ();
 }
 
 impl<const N: usize> SequenceAlloc for BoundedString<N> {
-    type SequenceMetadata = <String as SequenceAlloc>::SequenceMetadata;
-
     fn sequence_init(seq: &mut Sequence<Self>, size: usize) -> bool {
         // SAFETY: There are no special preconditions to the rosidl_runtime_c__String__Sequence__init function.
         unsafe {
@@ -480,18 +476,16 @@ impl<const N: usize> Display for BoundedWString<N> {
 }
 
 // A bounded string sequence is the same C struct as the unbounded one.
-#[cfg(not(any(ros_distro = "humble", ros_distro = "jazzy", ros_distro = "kilted")))]
+#[cfg(rosidl_buffer_abi)]
 impl<const N: usize> SequenceLayout for BoundedWString<N> {
     type LayoutTail = crate::BufferFlags;
 }
-#[cfg(any(ros_distro = "humble", ros_distro = "jazzy", ros_distro = "kilted"))]
+#[cfg(not(rosidl_buffer_abi))]
 impl<const N: usize> SequenceLayout for BoundedWString<N> {
     type LayoutTail = ();
 }
 
 impl<const N: usize> SequenceAlloc for BoundedWString<N> {
-    type SequenceMetadata = <WString as SequenceAlloc>::SequenceMetadata;
-
     fn sequence_init(seq: &mut Sequence<Self>, size: usize) -> bool {
         // SAFETY: There are no special preconditions to the rosidl_runtime_c__U16String__Sequence__init function.
         unsafe {

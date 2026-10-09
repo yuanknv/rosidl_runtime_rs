@@ -9,9 +9,7 @@ use std::{
 #[cfg(feature = "serde")]
 mod serde;
 
-use crate::traits::SequenceAlloc;
-#[cfg(feature = "rosidl-buffer")]
-use crate::SequenceExceedsBoundsError;
+use crate::traits::{SequenceAlloc, SequenceLayout};
 #[cfg(feature = "rosidl-buffer")]
 mod buffer;
 
@@ -49,7 +47,21 @@ pub struct Sequence<T: SequenceAlloc> {
     size: usize,
     capacity: usize,
     // Native string sequence functions do not initialize the trailing buffer flags.
-    metadata: std::mem::MaybeUninit<T::SequenceMetadata>,
+    _tail: std::mem::MaybeUninit<T::LayoutTail>,
+}
+
+/// Mirrors the two trailing fields of `rosidl_runtime_c__<T>__Sequence` for
+/// primitive element types. Starting with Lyrical, primitive sequences have
+/// these extra flags in their ABI. The native and Rust runtimes use them to
+/// distinguish opaque buffers from CPU arrays. For CPU arrays both are `false`. See
+/// <https://github.com/ros2/rosidl/blob/rolling/rosidl_runtime_c/include/rosidl_runtime_c/primitives_sequence.h>.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BufferFlags {
+    /// `true` when `data` points to an `rosidl::Buffer<T>*` rather than a plain array.
+    _is_rosidl_buffer: bool,
+    /// `true` when the sequence's fini must destroy that buffer.
+    _owns_rosidl_buffer: bool,
 }
 
 /// A bounded sequence.
@@ -84,7 +96,6 @@ pub struct BoundedSequence<T: SequenceAlloc, const N: usize> {
 }
 
 /// Error type for [`BoundedSequence::try_new()`].
-#[cfg(not(feature = "rosidl-buffer"))]
 #[derive(Debug)]
 pub struct SequenceExceedsBoundsError {
     /// The actual length the sequence would have after the operation.
@@ -131,7 +142,7 @@ impl<T: SequenceAlloc> Default for Sequence<T> {
             data: std::ptr::null_mut(),
             size: 0,
             capacity: 0,
-            metadata: std::mem::MaybeUninit::zeroed(),
+            _tail: std::mem::MaybeUninit::new(Default::default()),
         }
     }
 }
@@ -356,7 +367,7 @@ impl<T: SequenceAlloc, const N: usize> Default for BoundedSequence<T, N> {
                 data: std::ptr::null_mut(),
                 size: 0,
                 capacity: 0,
-                metadata: std::mem::MaybeUninit::zeroed(),
+                _tail: std::mem::MaybeUninit::new(Default::default()),
             },
         }
     }
@@ -444,7 +455,7 @@ impl<T: SequenceAlloc, const N: usize> IntoIterator for BoundedSequence<T, N> {
                 data: std::ptr::null_mut(),
                 size: 0,
                 capacity: 0,
-                metadata: std::mem::MaybeUninit::zeroed(),
+                _tail: std::mem::MaybeUninit::new(Default::default()),
             },
         );
         SequenceIterator { seq, idx: 0 }
@@ -563,7 +574,6 @@ impl<T: SequenceAlloc> FusedIterator for SequenceIterator<T> {}
 
 // ========================= impl for StringExceedsBoundsError =========================
 
-#[cfg(not(feature = "rosidl-buffer"))]
 impl std::fmt::Display for SequenceExceedsBoundsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         write!(
@@ -574,12 +584,10 @@ impl std::fmt::Display for SequenceExceedsBoundsError {
     }
 }
 
-#[cfg(not(feature = "rosidl-buffer"))]
 impl std::error::Error for SequenceExceedsBoundsError {}
 
 macro_rules! impl_sequence_alloc_for_primitive_type {
-    ($rust_type:ty, $init_func:ident, $fini_func:ident, $copy_func:ident) => {
-        #[cfg(not(feature = "rosidl-buffer"))]
+    ($rust_type:ty, $init_func:ident, $fini_func:ident, $copy_func:ident $(; native($copy_native:path, $equal_native:path, $cpu_native:path))?) => {
         #[link(name = "rosidl_runtime_c")]
         unsafe extern "C" {
             fn $init_func(seq: *mut Sequence<$rust_type>, size: usize) -> bool;
@@ -590,16 +598,23 @@ macro_rules! impl_sequence_alloc_for_primitive_type {
             ) -> bool;
         }
 
-        #[cfg(not(feature = "rosidl-buffer"))]
-        impl SequenceAlloc for $rust_type {
-            type SequenceMetadata = crate::NativeSequenceMetadata;
+        // Primitive sequences carry the layout flags from Lyrical on.
+        #[cfg(rosidl_buffer_abi)]
+        impl SequenceLayout for $rust_type {
+            type LayoutTail = crate::BufferFlags;
+        }
+        #[cfg(not(rosidl_buffer_abi))]
+        impl SequenceLayout for $rust_type {
+            type LayoutTail = ();
+        }
 
+        impl SequenceAlloc for $rust_type {
             fn sequence_is_rosidl_buffer(seq: &Sequence<Self>) -> bool {
                 #[cfg(rosidl_buffer_abi)]
                 // SAFETY: native primitive init/deserialization initializes both flags.
                 // String sequences use a different implementation and never read them.
                 unsafe {
-                    seq.metadata.assume_init_ref()[0]
+                    seq._tail.assume_init_ref()._is_rosidl_buffer
                 }
                 #[cfg(not(rosidl_buffer_abi))]
                 {
@@ -624,9 +639,23 @@ macro_rules! impl_sequence_alloc_for_primitive_type {
                 unsafe { $fini_func(seq as *mut _) }
             }
             fn sequence_copy(in_seq: &Sequence<Self>, out_seq: &mut Sequence<Self>) -> bool {
+                $(
+                    #[cfg(feature = "rosidl-buffer")]
+                    if let Some(result) = $copy_native(in_seq, out_seq) { return result; }
+                )?
                 // SAFETY: There are no special preconditions to the sequence_copy function.
                 unsafe { $copy_func(in_seq as *const _, out_seq as *mut _) }
             }
+            $(
+                #[cfg(feature = "rosidl-buffer")]
+                fn sequence_are_equal(lhs: &Sequence<Self>, rhs: &Sequence<Self>) -> Option<bool> {
+                    $equal_native(lhs, rhs)
+                }
+                #[cfg(feature = "rosidl-buffer")]
+                fn sequence_to_cpu(seq: &Sequence<Self>) -> Result<Option<Sequence<Self>>, crate::BufferError> {
+                    $cpu_native(seq)
+                }
+            )?
         }
     };
 }
@@ -657,7 +686,8 @@ impl_sequence_alloc_for_primitive_type!(
     u8,
     rosidl_runtime_c__uint8__Sequence__init,
     rosidl_runtime_c__uint8__Sequence__fini,
-    rosidl_runtime_c__uint8__Sequence__copy
+    rosidl_runtime_c__uint8__Sequence__copy;
+    native(buffer::copy_sequence, buffer::sequences_equal, buffer::sequence_to_cpu)
 );
 impl_sequence_alloc_for_primitive_type!(
     i8,
@@ -768,6 +798,94 @@ mod tests {
         }
     }
 
+    // The layout of the C structs, as reported by src/sequence_abi.c after the
+    // C compiler read the headers of this ROS installation.
+    #[cfg(has_c_abi_probe)]
+    extern "C" {
+        static rosidl_rs_primitive_sequence_size: usize;
+        static rosidl_rs_string_sequence_size: usize;
+        static rosidl_rs_u16string_sequence_size: usize;
+        static rosidl_rs_message_sequence_size: usize;
+        static rosidl_rs_sequence_data_offset: usize;
+        static rosidl_rs_sequence_size_offset: usize;
+        static rosidl_rs_sequence_capacity_offset: usize;
+        static rosidl_rs_sequence_align: usize;
+    }
+
+    /// `Sequence<T>` is handed to C as `rosidl_runtime_c__<T>__Sequence`, so it
+    /// has to be the size of that struct in the installed headers. From Lyrical
+    /// on, every type declared through ROSIDL_RUNTIME_C__PRIMITIVE_SEQUENCE
+    /// carries two trailing flags, and that macro covers `String` and
+    /// `U16String` as well as the numeric primitives.
+    #[test]
+    #[cfg(has_c_abi_probe)]
+    fn test_sequence_size_matches_c() {
+        // SAFETY: These are `const size_t` objects with external linkage.
+        let (primitive, string, u16string, message) = unsafe {
+            (
+                rosidl_rs_primitive_sequence_size,
+                rosidl_rs_string_sequence_size,
+                rosidl_rs_u16string_sequence_size,
+                rosidl_rs_message_sequence_size,
+            )
+        };
+
+        #[cfg(not(rosidl_buffer_abi))]
+        assert_eq!(primitive, message);
+        #[cfg(rosidl_buffer_abi)]
+        assert_ne!(
+            primitive, message,
+            "Lyrical+ primitive sequences carry buffer flags; message sequences do not"
+        );
+
+        assert_eq!(std::mem::size_of::<Sequence<f64>>(), primitive);
+        assert_eq!(std::mem::size_of::<Sequence<u8>>(), primitive);
+        assert_eq!(std::mem::size_of::<Sequence<i16>>(), primitive);
+        assert_eq!(std::mem::size_of::<Sequence<bool>>(), primitive);
+        assert_eq!(std::mem::size_of::<BoundedSequence<f64, 4>>(), primitive);
+
+        assert_eq!(std::mem::size_of::<Sequence<crate::String>>(), string);
+        assert_eq!(
+            std::mem::size_of::<BoundedSequence<crate::String, 4>>(),
+            string
+        );
+        assert_eq!(
+            std::mem::size_of::<Sequence<crate::BoundedString<4>>>(),
+            string
+        );
+
+        assert_eq!(std::mem::size_of::<Sequence<crate::WString>>(), u16string);
+        assert_eq!(
+            std::mem::size_of::<BoundedSequence<crate::WString, 4>>(),
+            u16string
+        );
+        assert_eq!(
+            std::mem::size_of::<Sequence<crate::BoundedWString<4>>>(),
+            u16string
+        );
+    }
+
+    /// A matching size is not enough on its own, because it says nothing about
+    /// the order of the fields C reads and writes.
+    #[test]
+    #[cfg(has_c_abi_probe)]
+    fn test_sequence_field_offsets_match_c() {
+        // SAFETY: These are `const size_t` objects with external linkage.
+        let (data, size, capacity, align) = unsafe {
+            (
+                rosidl_rs_sequence_data_offset,
+                rosidl_rs_sequence_size_offset,
+                rosidl_rs_sequence_capacity_offset,
+                rosidl_rs_sequence_align,
+            )
+        };
+
+        assert_eq!(std::mem::offset_of!(Sequence<f64>, data), data);
+        assert_eq!(std::mem::offset_of!(Sequence<f64>, size), size);
+        assert_eq!(std::mem::offset_of!(Sequence<f64>, capacity), capacity);
+        assert_eq!(std::mem::align_of::<Sequence<f64>>(), align);
+    }
+
     #[test]
     fn test_empty_sequence() {
         assert!(Sequence::<i32>::default().is_empty());
@@ -836,11 +954,14 @@ mod tests {
     #[test]
     fn opaque_flag_blocks_cpu_access_without_buffer_support() {
         let mut sequence = Sequence::<u8>::new(0);
-        sequence.metadata = std::mem::MaybeUninit::new([true, false]);
+        sequence._tail = std::mem::MaybeUninit::new(BufferFlags {
+            _is_rosidl_buffer: true,
+            _owns_rosidl_buffer: false,
+        });
         let result = std::panic::catch_unwind(|| {
             sequence.as_slice();
         });
-        sequence.metadata = std::mem::MaybeUninit::zeroed();
+        sequence._tail = std::mem::MaybeUninit::new(Default::default());
         assert!(result.is_err());
     }
 }

@@ -60,7 +60,7 @@ pub trait SequenceAlloc: SequenceLayout + Sized {
     }
 
     /// Materializes opaque storage, or returns `None` for ordinary CPU storage.
-    #[cfg(feature = "rosidl-buffer")]
+    #[cfg(rosidl_buffer_bridge)]
     fn sequence_to_cpu(
         _seq: &crate::Sequence<Self>,
     ) -> Result<Option<crate::Sequence<Self>>, crate::BufferError> {

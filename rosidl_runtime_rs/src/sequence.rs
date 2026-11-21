@@ -10,7 +10,7 @@ use std::{
 mod serde;
 
 use crate::traits::{SequenceAlloc, SequenceLayout};
-#[cfg(feature = "rosidl-buffer")]
+#[cfg(rosidl_buffer_bridge)]
 mod buffer;
 
 /// An unbounded sequence.
@@ -640,18 +640,18 @@ macro_rules! impl_sequence_alloc_for_primitive_type {
             }
             fn sequence_copy(in_seq: &Sequence<Self>, out_seq: &mut Sequence<Self>) -> bool {
                 $(
-                    #[cfg(feature = "rosidl-buffer")]
+                    #[cfg(rosidl_buffer_bridge)]
                     if let Some(result) = $copy_native(in_seq, out_seq) { return result; }
                 )?
                 // SAFETY: There are no special preconditions to the sequence_copy function.
                 unsafe { $copy_func(in_seq as *const _, out_seq as *mut _) }
             }
             $(
-                #[cfg(feature = "rosidl-buffer")]
+                #[cfg(rosidl_buffer_bridge)]
                 fn sequence_are_equal(lhs: &Sequence<Self>, rhs: &Sequence<Self>) -> Option<bool> {
                     $equal_native(lhs, rhs)
                 }
-                #[cfg(feature = "rosidl-buffer")]
+                #[cfg(rosidl_buffer_bridge)]
                 fn sequence_to_cpu(seq: &Sequence<Self>) -> Result<Option<Sequence<Self>>, crate::BufferError> {
                     $cpu_native(seq)
                 }
@@ -950,7 +950,7 @@ mod tests {
         assert_eq!(bounded.as_slice(), &[1, 2]);
     }
 
-    #[cfg(all(rosidl_buffer_abi, not(feature = "rosidl-buffer")))]
+    #[cfg(all(rosidl_buffer_abi, not(rosidl_buffer_bridge)))]
     #[test]
     fn opaque_flag_blocks_cpu_access_without_buffer_support() {
         let mut sequence = Sequence::<u8>::new(0);

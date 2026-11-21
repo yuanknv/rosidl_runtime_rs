@@ -20,4 +20,4 @@ CPU representations work without it.
 Without it, the runtime uses CPU sequences and does not link `rosidl_buffer`.
 Native sequence layouts are selected from the installed C headers; enabling
 `rosidl-buffer` against a legacy ABI is rejected at build time.
-The buffer feature requires Rust 1.88+ and a C++20 compiler.
+The buffer feature requires a C++20 compiler.

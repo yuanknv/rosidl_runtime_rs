@@ -16,7 +16,8 @@ path = "src/lib.rs"
 # and also state why each dependency is needed.
 [dependencies]
 # Optional native operations for opaque sequence storage.
-cxx = { version = "=1.0.202", optional = true }
+# 1.0.198 is the newest release that supports this crate's Rust 1.85.
+cxx = { version = "=1.0.198", optional = true }
 # Optional dependency for making it possible to convert messages to and from
 # formats such as JSON, YAML, Pickle, etc.
 serde = { version = "1", optional = true }
@@ -48,7 +49,7 @@ cfg-if = "1.0.0"
 # Reads the --cfg ros_distro flag under the ROS shim (matches rclrs)
 rustflags = "0.1"
 # Compile native buffer bindings only when buffer support is enabled.
-cxx-build = { version = "=1.0.202", optional = true }
+cxx-build = { version = "=1.0.198", optional = true }
 
 [package.metadata.docs.rs]
 features = ["use_ros_shim"]

@@ -71,14 +71,17 @@ fn main() {
     let ros_distro = get_ros_distro();
     println!("cargo:rustc-cfg=ros_distro=\"{ros_distro}\"");
     println!("cargo:rustc-check-cfg=cfg(rosidl_buffer_abi)");
+    // Set when the `rosidl-buffer` feature is on and the sequence ABI has buffers.
+    // The feature is ignored on older ABIs, so it stays additive.
+    println!("cargo:rustc-check-cfg=cfg(rosidl_buffer_bridge)");
     println!("cargo:rerun-if-env-changed=AMENT_PREFIX_PATH");
     #[cfg(feature = "use_ros_shim")]
-    if !matches!(ros_distro.as_str(), "humble" | "jazzy" | "kilted") {
-        println!("cargo:rustc-cfg=rosidl_buffer_abi");
-    }
+    let buffer_abi = !matches!(ros_distro.as_str(), "humble" | "jazzy" | "kilted");
     println!("cargo:rerun-if-env-changed={ROS_DISTRO}");
     println!("cargo:rustc-check-cfg=cfg(has_c_abi_probe)");
 
+    #[cfg(not(feature = "use_ros_shim"))]
+    let buffer_abi;
     #[cfg(not(feature = "use_ros_shim"))]
     {
         let ament_prefix_path_list = get_env_var_or_abort(AMENT_PREFIX_PATH);
@@ -93,17 +96,9 @@ fn main() {
             .find(|path| path.is_file())
             .expect("rosidl_runtime_c headers are missing");
         println!("cargo:rerun-if-changed={}", header.display());
-        let buffer_abi = std::fs::read_to_string(&header)
+        buffer_abi = std::fs::read_to_string(&header)
             .unwrap()
             .contains("is_rosidl_buffer");
-        if buffer_abi {
-            println!("cargo:rustc-cfg=rosidl_buffer_abi");
-        }
-        #[cfg(feature = "rosidl-buffer")]
-        assert!(
-            buffer_abi,
-            "rosidl-buffer requires buffer-enabled rosidl_runtime_c headers"
-        );
 
         for ament_prefix_path in env::split_paths(&ament_prefix_path_list) {
             let library_path = ament_prefix_path.join("lib");
@@ -114,7 +109,20 @@ fn main() {
         compile_sequence_abi_probe(&ament_prefix_path_list);
 
         #[cfg(feature = "rosidl-buffer")]
-        build_buffer_bridge(&ament_prefix_path_list);
+        if buffer_abi {
+            build_buffer_bridge(&ament_prefix_path_list);
+        }
+    }
+    if buffer_abi {
+        println!("cargo:rustc-cfg=rosidl_buffer_abi");
+    }
+    #[cfg(feature = "rosidl-buffer")]
+    if buffer_abi {
+        println!("cargo:rustc-cfg=rosidl_buffer_bridge");
+    } else {
+        println!(
+            "cargo:warning=the rosidl-buffer feature is ignored: ROS 2 {ros_distro} has no buffer support"
+        );
     }
 
     // Invalidate the built crate whenever this script changes

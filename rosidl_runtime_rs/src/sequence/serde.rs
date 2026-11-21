@@ -18,7 +18,7 @@ impl<T: Serialize + SequenceAlloc> Serialize for Sequence<T> {
     where
         S: Serializer,
     {
-        #[cfg(feature = "rosidl-buffer")]
+        #[cfg(rosidl_buffer_bridge)]
         if let Some(cpu) = T::sequence_to_cpu(self).map_err(serde::ser::Error::custom)? {
             return cpu.serialize(serializer);
         }

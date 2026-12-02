@@ -18,6 +18,6 @@ When using generated interfaces through `ros-env`, enable `ros-env/rosidl-buffer
 (also enabled by `rclrs/rosidl-buffer`) to expose their buffer representations;
 CPU representations work without it.
 Without it, the runtime uses CPU sequences and does not link `rosidl_buffer`.
-Native sequence layouts are selected from the installed C headers; enabling
-`rosidl-buffer` against a legacy ABI is rejected at build time.
+Native sequence layouts are selected from the installed C headers; against a
+legacy ABI, `rosidl-buffer` is ignored with a build warning.
 The buffer feature requires a C++20 compiler.

@@ -18,7 +18,7 @@ std::unique_ptr<CxxBuffer> create_cpu(rust::Slice<const uint8_t> data);
 std::unique_ptr<CxxBuffer> clone_buffer(const CxxBuffer & buffer, int32_t & error_code);
 bool are_equal(const CxxBuffer & lhs, const CxxBuffer & rhs, int32_t & error_code);
 bool equals_data(const CxxBuffer & buffer, rust::Slice<const uint8_t> data, int32_t & error_code);
-rust::String backend_name(const CxxBuffer & buffer, int32_t & error_code);
+rust::String backend_type(const CxxBuffer & buffer, int32_t & error_code);
 void copy_to_host(
   const CxxBuffer & buffer, rust::Slice<uint8_t> output, int32_t & error_code);
 }  // namespace rosidl_buffer_rs

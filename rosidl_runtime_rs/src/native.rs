@@ -20,7 +20,7 @@ pub mod ffi {
         fn clone_buffer(buffer: &CxxBuffer, error_code: &mut i32) -> Result<UniquePtr<CxxBuffer>>;
         fn are_equal(lhs: &CxxBuffer, rhs: &CxxBuffer, error_code: &mut i32) -> Result<bool>;
         fn equals_data(buffer: &CxxBuffer, data: &[u8], error_code: &mut i32) -> Result<bool>;
-        fn backend_name(buffer: &CxxBuffer, error_code: &mut i32) -> Result<String>;
+        fn backend_type(buffer: &CxxBuffer, error_code: &mut i32) -> Result<String>;
         fn copy_to_host(buffer: &CxxBuffer, output: &mut [u8], error_code: &mut i32) -> Result<()>;
     }
 }

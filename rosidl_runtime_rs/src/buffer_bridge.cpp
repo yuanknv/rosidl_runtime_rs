@@ -63,7 +63,7 @@ bool equals_data(const CxxBuffer & buffer, rust::Slice<const uint8_t> data, int3
     });
 }
 
-rust::String backend_name(const CxxBuffer & buffer, int32_t & error_code)
+rust::String backend_type(const CxxBuffer & buffer, int32_t & error_code)
 {
   return checked(error_code, [&]() {return rust::String(buffer.get_backend_type());});
 }

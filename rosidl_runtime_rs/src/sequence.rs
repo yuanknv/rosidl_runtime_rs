@@ -283,9 +283,12 @@ impl<T: SequenceAlloc + PartialOrd> PartialOrd for Sequence<T> {
     }
 }
 
-// SAFETY: A sequence is a simple data structure, and therefore not thread-specific.
+// SAFETY: CPU storage is plain owned data, and therefore not thread-specific.
+// Opaque storage is a uniquely owned native buffer that moves with the sequence.
 unsafe impl<T: Send + SequenceAlloc> Send for Sequence<T> {}
-// SAFETY: A sequence does not have interior mutability, so it can be shared.
+// SAFETY: CPU storage does not have interior mutability, so it can be shared.
+// Opaque storage is only reached through const native operations, which the
+// buffer backend must make safe to call from several threads.
 unsafe impl<T: Sync + SequenceAlloc> Sync for Sequence<T> {}
 
 impl<T> Sequence<T>

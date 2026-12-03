@@ -8,6 +8,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "rcutils/logging_macros.h"
+
 namespace rosidl_buffer_rs
 {
 namespace
@@ -80,5 +82,13 @@ void copy_to_host(
         std::copy(data.begin(), data.end(), output.begin());
       }
     });
+}
+
+void warn_misplaced_opaque_storage()
+{
+  RCUTILS_LOG_WARN_ONCE_NAMED(
+    "rosidl_runtime_rs",
+    "A message holds a backend buffer in a field that cannot carry one; only uint8[] and "
+    "char[] fields can. The data is copied to CPU memory before it is published.");
 }
 }  // namespace rosidl_buffer_rs

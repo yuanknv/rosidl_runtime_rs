@@ -21,6 +21,7 @@ bool equals_data(const CxxBuffer & buffer, rust::Slice<const uint8_t> data, int3
 rust::String backend_type(const CxxBuffer & buffer, int32_t & error_code);
 void copy_to_host(
   const CxxBuffer & buffer, rust::Slice<uint8_t> output, int32_t & error_code);
+void warn_misplaced_opaque_storage();
 }  // namespace rosidl_buffer_rs
 
 #endif  // ROSIDL_RUNTIME_RS__BUFFER_BRIDGE_HPP_

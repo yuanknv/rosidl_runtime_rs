@@ -132,19 +132,23 @@ fn main() {
 #[cfg(all(feature = "rosidl-buffer", not(feature = "use_ros_shim")))]
 fn build_buffer_bridge(ament_prefix_path: &str) {
     let prefixes: Vec<_> = std::env::split_paths(ament_prefix_path).collect();
-    let buffer_include = prefixes
-        .iter()
-        .flat_map(|prefix| [prefix.join("include/rosidl_buffer"), prefix.join("include")])
-        .find(|directory| directory.join("rosidl_buffer/buffer.hpp").is_file())
-        .expect("rosidl_buffer headers are missing from AMENT_PREFIX_PATH");
+    let include_directory = |package: &str, header: &str| {
+        prefixes
+            .iter()
+            .flat_map(|prefix| [prefix.join("include").join(package), prefix.join("include")])
+            .find(|directory| directory.join(package).join(header).is_file())
+            .unwrap_or_else(|| panic!("{package} headers are missing from AMENT_PREFIX_PATH"))
+    };
+    let buffer_include = include_directory("rosidl_buffer", "buffer.hpp");
     cxx_build::CFG.exported_header_dirs.push(&buffer_include);
     cxx_build::bridge("src/native.rs")
         .file("src/buffer_bridge.cpp")
         .include(&buffer_include)
+        .include(include_directory("rcutils", "logging_macros.h"))
         .std("c++20")
         .compile("rosidl_runtime_rs_buffer_bridge");
 
-    for library in ["rosidl_buffer", "rosidl_runtime_c"] {
+    for library in ["rosidl_buffer", "rosidl_runtime_c", "rcutils"] {
         let library_path = prefixes
             .iter()
             .map(|prefix| prefix.join("lib"))

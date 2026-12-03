@@ -22,6 +22,8 @@ pub mod ffi {
         fn equals_data(buffer: &CxxBuffer, data: &[u8], error_code: &mut i32) -> Result<bool>;
         fn backend_type(buffer: &CxxBuffer, error_code: &mut i32) -> Result<String>;
         fn copy_to_host(buffer: &CxxBuffer, output: &mut [u8], error_code: &mut i32) -> Result<()>;
+        /// Logs once that misplaced opaque storage is copied to CPU memory before a publish.
+        fn warn_misplaced_opaque_storage();
     }
 }
 

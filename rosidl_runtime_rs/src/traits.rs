@@ -87,8 +87,8 @@ pub trait RmwMessage: Clone + Debug + Default + Send + Sync + Message {
     /// opaque backend storage.
     ///
     /// The typesupport understands that storage only in unbounded `uint8[]` fields.
-    /// Generated code overrides this for messages with other byte sequences or with
-    /// nested messages.
+    /// Generated code overrides this for messages with a `byte[]` field or with nested
+    /// messages.
     #[doc(hidden)]
     fn has_misplaced_opaque_storage(&self) -> bool {
         false
@@ -221,11 +221,11 @@ pub trait Message: Clone + Debug + Default + 'static + Send + Sync {
 /// Makes an RMW-native message safe to hand to the middleware.
 ///
 /// Every byte sequence of an RMW-native message is a `Sequence<u8>`, so safe code can
-/// move opaque backend storage into a field where the native typesupport expects plain
-/// bytes, such as `byte[]` or a bounded `uint8[<=N]`. The typesupport would then send
-/// the memory of the backend object instead of the payload. When a message is in that
-/// state, this copies its opaque storage to CPU memory; otherwise the message is
-/// returned unchanged.
+/// move opaque backend storage into a `byte[]` field, where the native typesupport
+/// expects plain bytes. The typesupport would then send the memory of the backend
+/// object instead of the payload. When a message is in that state, this copies its
+/// opaque storage to CPU memory; otherwise the message is returned unchanged. A bounded
+/// sequence cannot hold opaque storage.
 ///
 /// Generated `Message::into_rmw_message` implementations of RMW-native types call this.
 ///
@@ -237,6 +237,8 @@ pub fn prepare_rmw_message<M: RmwMessage>(msg: Cow<'_, M>) -> Cow<'_, M> {
     if !msg.has_misplaced_opaque_storage() {
         return msg;
     }
+    #[cfg(rosidl_buffer_bridge)]
+    crate::native::ffi::warn_misplaced_opaque_storage();
     match msg.into_owned().try_into_cpu() {
         Ok(msg) => Cow::Owned(msg),
         Err(error) => panic!("failed to copy opaque storage to CPU memory: {error}"),

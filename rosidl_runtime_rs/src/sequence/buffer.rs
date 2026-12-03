@@ -1,7 +1,7 @@
 // Copyright 2026 Open Source Robotics Foundation, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-use super::{BoundedSequence, BufferFlags, Sequence, SequenceAlloc, SequenceExceedsBoundsError};
+use super::{BufferFlags, Sequence, SequenceAlloc};
 use crate::native::{ffi, CxxBuffer};
 use crate::BufferError;
 
@@ -103,32 +103,6 @@ impl Sequence<u8> {
         self.capacity = 0;
         self._tail = std::mem::MaybeUninit::new(Default::default());
         Ok(pointer)
-    }
-}
-
-impl<T: SequenceAlloc, const N: usize> BoundedSequence<T, N> {
-    /// Materializes opaque storage without changing the IDL bound.
-    pub fn try_into_cpu(mut self) -> Result<Self, BufferError> {
-        if let Some(cpu) = T::sequence_to_cpu(&self.inner)? {
-            self.inner = cpu;
-        }
-        Ok(self)
-    }
-
-    /// Transfers the underlying sequence without copying its storage.
-    pub fn into_unbounded(mut self) -> Sequence<T> {
-        std::mem::take(&mut self.inner)
-    }
-
-    /// Applies an IDL bound without copying storage.
-    pub fn try_from_unbounded(inner: Sequence<T>) -> Result<Self, SequenceExceedsBoundsError> {
-        if inner.len() > N {
-            return Err(SequenceExceedsBoundsError {
-                len: inner.len(),
-                upper_bound: N,
-            });
-        }
-        Ok(Self { inner })
     }
 }
 

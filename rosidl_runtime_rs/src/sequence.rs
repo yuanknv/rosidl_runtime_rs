@@ -497,11 +497,6 @@ where
         self.inner.is_empty()
     }
 
-    /// Whether the sequence stores an opaque backend object.
-    pub fn is_rosidl_buffer(&self) -> bool {
-        self.inner.is_rosidl_buffer()
-    }
-
     /// Creates a sequence of `len` elements with default values.
     ///
     /// If `len` is greater than `N`, this function panics.

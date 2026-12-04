@@ -7,8 +7,8 @@ Please see the docs in the [`ros2_rust` repo](https://github.com/ros2-rust/ros2_
 ## Buffer-backed messages
 
 Generated `msg::buffer`, `srv::buffer`, and `action::buffer` representations
-use `rosidl_buffer_rs::Buffer<T>` storage. This crate provides `Sequence<T>`
-for native message fields and optional CXX bindings for buffer operations.
+use `Buffer<T>` storage. This crate provides `Buffer<T>`, `Sequence<T>` for
+native message fields, and optional CXX bindings for buffer operations.
 Ordinary message representations retain CPU fields. `Buffer::as_slice()` borrows CPU storage;
 `to_vec()` copies backend data to the host. Services and actions materialize
 accelerator fields on the CPU before serialization.

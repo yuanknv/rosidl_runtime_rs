@@ -10,7 +10,7 @@
 
 #include "rcutils/logging_macros.h"
 
-namespace rosidl_buffer_rs
+namespace rosidl_runtime_rs
 {
 namespace
 {
@@ -91,4 +91,4 @@ void warn_misplaced_opaque_storage()
     "A message holds a backend buffer in a field that cannot carry one; only uint8[] and "
     "char[] fields can. The data is copied to CPU memory before it is published.");
 }
-}  // namespace rosidl_buffer_rs
+}  // namespace rosidl_runtime_rs

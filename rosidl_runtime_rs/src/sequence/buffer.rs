@@ -36,29 +36,6 @@ impl<T: SequenceAlloc> Sequence<T> {
     pub fn opaque_ptr(&self) -> Option<*mut std::ffi::c_void> {
         self.is_rosidl_buffer().then_some(self.data.cast())
     }
-
-    /// Takes ownership of CPU storage allocated by the matching C allocator.
-    ///
-    /// # Safety
-    /// The parts must describe a live, exclusively owned C sequence allocation,
-    /// with `size <= capacity` and `size` initialized elements of this type.
-    pub unsafe fn from_cpu_raw_parts(data: *mut T, size: usize, capacity: usize) -> Self {
-        Self {
-            data,
-            size,
-            capacity,
-            _tail: std::mem::MaybeUninit::new(Default::default()),
-        }
-    }
-
-    /// Releases CPU storage to the caller, who must use the matching C allocator.
-    pub fn into_cpu_raw_parts(self) -> Result<(*mut T, usize, usize), Self> {
-        if self.is_rosidl_buffer() {
-            return Err(self);
-        }
-        let sequence = std::mem::ManuallyDrop::new(self);
-        Ok((sequence.data, sequence.size, sequence.capacity))
-    }
 }
 
 impl Sequence<u8> {
@@ -88,21 +65,6 @@ impl Sequence<u8> {
     /// Borrows the native buffer pointer without transferring ownership.
     pub fn rosidl_buffer_ptr(&self) -> Option<*mut std::ffi::c_void> {
         self.opaque_ptr()
-    }
-
-    /// Releases an owned opaque buffer; CPU and non-owning sequences are returned unchanged.
-    pub fn into_owned_rosidl_buffer(mut self) -> Result<*mut std::ffi::c_void, Self> {
-        // SAFETY: byte sequence constructors and native deserialization initialize both flags.
-        if !self.is_rosidl_buffer() || !unsafe { self._tail.assume_init_ref()._owns_rosidl_buffer }
-        {
-            return Err(self);
-        }
-        let pointer = self.data.cast();
-        self.data = std::ptr::null_mut();
-        self.size = 0;
-        self.capacity = 0;
-        self._tail = std::mem::MaybeUninit::new(Default::default());
-        Ok(pointer)
     }
 }
 

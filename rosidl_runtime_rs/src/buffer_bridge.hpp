@@ -10,7 +10,7 @@
 #include "rosidl_buffer/buffer.hpp"
 #include "rust/cxx.h"
 
-namespace rosidl_buffer_rs
+namespace rosidl_runtime_rs
 {
 using CxxBuffer = rosidl::Buffer<uint8_t>;
 
@@ -22,6 +22,6 @@ rust::String backend_type(const CxxBuffer & buffer, int32_t & error_code);
 void copy_to_host(
   const CxxBuffer & buffer, rust::Slice<uint8_t> output, int32_t & error_code);
 void warn_misplaced_opaque_storage();
-}  // namespace rosidl_buffer_rs
+}  // namespace rosidl_runtime_rs
 
 #endif  // ROSIDL_RUNTIME_RS__BUFFER_BRIDGE_HPP_

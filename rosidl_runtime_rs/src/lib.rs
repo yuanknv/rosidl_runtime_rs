@@ -21,8 +21,11 @@ pub const BUFFER_SUPPORT_ENABLED: bool = cfg!(rosidl_buffer_bridge);
 #[doc(hidden)]
 pub mod native;
 
-pub use SequenceAlloc as PrimitiveSequenceAlloc;
-pub use {BoundedSequence as BoundedPrimitiveSequence, Sequence as PrimitiveSequence};
+#[cfg(rosidl_buffer_bridge)]
+mod buffer;
+#[cfg(rosidl_buffer_bridge)]
+pub use buffer::{BoundedVec, Buffer, PrimitiveSequenceAlloc};
+
 /// CPU-only conversions cannot produce backend transfer errors.
 #[cfg(not(rosidl_buffer_bridge))]
 pub type BufferError = std::convert::Infallible;

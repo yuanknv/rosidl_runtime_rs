@@ -60,7 +60,7 @@ pub trait SequenceAlloc: SequenceLayout + Sized {
     }
 
     /// Materializes opaque storage, or returns `None` for ordinary CPU storage.
-    #[cfg(rosidl_buffer_bridge)]
+    #[cfg(rosidl_buffer_support)]
     fn sequence_to_cpu(
         _seq: &crate::Sequence<Self>,
     ) -> Result<Option<crate::Sequence<Self>>, crate::BufferError> {
@@ -237,7 +237,7 @@ pub fn prepare_rmw_message<M: RmwMessage>(msg: Cow<'_, M>) -> Cow<'_, M> {
     if !msg.has_misplaced_opaque_storage() {
         return msg;
     }
-    #[cfg(rosidl_buffer_bridge)]
+    #[cfg(rosidl_buffer_support)]
     crate::native::warn_misplaced_opaque_storage();
     match msg.into_owned().try_into_cpu() {
         Ok(msg) => Cow::Owned(msg),

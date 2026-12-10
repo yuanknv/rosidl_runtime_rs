@@ -73,7 +73,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(rosidl_buffer_abi)");
     // Set when the sequence ABI has buffers and `rosidl_buffer` ships the C helpers
     // that operate on them (`rosidl_buffer/c_helpers.h`).
-    println!("cargo:rustc-check-cfg=cfg(rosidl_buffer_bridge)");
+    println!("cargo:rustc-check-cfg=cfg(rosidl_buffer_support)");
     println!("cargo:rerun-if-env-changed=AMENT_PREFIX_PATH");
     #[cfg(feature = "use_ros_shim")]
     let buffer_abi = !matches!(ros_distro.as_str(), "humble" | "jazzy" | "kilted");
@@ -130,7 +130,7 @@ fn main() {
         println!("cargo:rustc-cfg=rosidl_buffer_abi");
     }
     if buffer_abi && buffer_helpers {
-        println!("cargo:rustc-cfg=rosidl_buffer_bridge");
+        println!("cargo:rustc-cfg=rosidl_buffer_support");
     }
 
     // Invalidate the built crate whenever this script changes

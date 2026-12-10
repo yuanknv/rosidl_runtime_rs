@@ -238,7 +238,7 @@ pub fn prepare_rmw_message<M: RmwMessage>(msg: Cow<'_, M>) -> Cow<'_, M> {
         return msg;
     }
     #[cfg(rosidl_buffer_bridge)]
-    crate::native::ffi::warn_misplaced_opaque_storage();
+    crate::native::warn_misplaced_opaque_storage();
     match msg.into_owned().try_into_cpu() {
         Ok(msg) => Cow::Owned(msg),
         Err(error) => panic!("failed to copy opaque storage to CPU memory: {error}"),

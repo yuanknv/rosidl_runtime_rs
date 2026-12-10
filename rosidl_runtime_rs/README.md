@@ -8,16 +8,13 @@ Please see the docs in the [`ros2_rust` repo](https://github.com/ros2-rust/ros2_
 
 Generated `msg::buffer`, `srv::buffer`, and `action::buffer` representations
 use `Buffer<T>` storage. This crate provides `Buffer<T>`, `Sequence<T>` for
-native message fields, and optional CXX bindings for buffer operations.
+native message fields, and bindings to the `rosidl_buffer` C helpers.
 Ordinary message representations retain CPU fields. `Buffer::as_slice()` borrows CPU storage;
 `to_vec()` copies backend data to the host. Services and actions materialize
 accelerator fields on the CPU before serialization.
 
-Buffer-enabled generated crates select the `rosidl-buffer` Cargo feature.
-When using generated interfaces through `ros-env`, enable `ros-env/rosidl-buffer`
-(also enabled by `rclrs/rosidl-buffer`) to expose their buffer representations;
-CPU representations work without it.
-Without it, the runtime uses CPU sequences and does not link `rosidl_buffer`.
-Native sequence layouts are selected from the installed C headers; against a
-legacy ABI, `rosidl-buffer` is ignored with a build warning.
-The buffer feature requires a C++20 compiler.
+Buffer support needs no Cargo feature. The build script reads the installed C
+headers: the native sequence layout follows `rosidl_runtime_c`, and the buffer
+representations are compiled when `rosidl_buffer/c_helpers.h` declares the
+helpers that report errors by return code. On a ROS distribution without them
+the runtime uses CPU sequences and does not link `rosidl_buffer`.

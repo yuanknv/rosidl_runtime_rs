@@ -4,7 +4,7 @@
 //! Backend-neutral storage for the `buffer` representation of generated messages.
 //!
 //! `Buffer` wraps the runtime's `Sequence<T>` directly; there is no second native
-//! storage representation. Native backends retain allocation ownership through CXX,
+//! storage representation. Native backends keep ownership of their allocations,
 //! and device-specific access is provided by packages such as `cuda_buffer_rs`.
 
 use std::fmt;
@@ -66,12 +66,7 @@ impl<T: PrimitiveSequenceAlloc> Buffer<T> {
             return Ok("cpu".into());
         };
         // SAFETY: the sequence retains this native buffer for the call.
-        let buffer = unsafe { &*pointer.cast::<crate::native::CxxBuffer>() };
-        let mut code = 0;
-        crate::native::ffi::backend_type(buffer, &mut code).map_err(|_| BufferError::Native {
-            operation: "backend_type",
-            code,
-        })
+        unsafe { crate::native::backend_type(pointer) }
     }
     /// Borrows the native transport sequence without transferring ownership.
     pub fn as_sequence(&self) -> &Sequence<T> {

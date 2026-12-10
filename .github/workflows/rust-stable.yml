@@ -76,13 +76,6 @@ jobs:
         . /opt/ros/${{ matrix.ros_distribution }}/setup.sh
         cargo test --workspace -F=serde
 
-    # Lyrical and newer ship rosidl_buffer, so the feature compiles the C++ bridge there.
-    # Older distributions ignore the feature; the same command covers that path.
-    - name: Test with rosidl-buffer
-      run: |
-        . /opt/ros/${{ matrix.ros_distribution }}/setup.sh
-        cargo test --workspace -F=rosidl-buffer,serde
-
     - name: Build docs
       run: |
         . /opt/ros/${{ matrix.ros_distribution }}/setup.sh

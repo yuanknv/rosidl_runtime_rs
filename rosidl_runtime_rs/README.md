@@ -13,8 +13,8 @@ Ordinary message representations retain CPU fields. `Buffer::as_slice()` borrows
 `to_vec()` copies backend data to the host. Services and actions materialize
 accelerator fields on the CPU before serialization.
 
-Buffer support needs no Cargo feature. The build script reads the installed C
-headers: the native sequence layout follows `rosidl_runtime_c`, and the buffer
-representations are compiled when `rosidl_buffer/c_helpers.h` declares the
-helpers that report errors by return code. On a ROS distribution without them
-the runtime uses CPU sequences and does not link `rosidl_buffer`.
+The build script reads the installed C headers: the native sequence layout
+follows `rosidl_runtime_c`, and the buffer representations are compiled when
+`rosidl_buffer/c_helpers.h` declares the helpers that report errors by return
+code. On a ROS distribution without them the runtime uses CPU sequences and
+does not link `rosidl_buffer`.

@@ -10,7 +10,7 @@ use std::{
 mod serde;
 
 use crate::traits::{SequenceAlloc, SequenceLayout};
-#[cfg(rosidl_buffer_bridge)]
+#[cfg(rosidl_buffer_support)]
 mod buffer;
 
 impl Sequence<u8> {
@@ -25,7 +25,7 @@ impl Sequence<u8> {
     /// installation has no buffer support.
     #[doc(hidden)]
     pub fn materialize_misplaced_storage(&mut self) -> Result<(), crate::BufferError> {
-        #[cfg(rosidl_buffer_bridge)]
+        #[cfg(rosidl_buffer_support)]
         if self.is_rosidl_buffer() {
             crate::native::warn_misplaced_opaque_storage();
             *self = std::mem::take(self).try_into_cpu()?;
@@ -659,18 +659,18 @@ macro_rules! impl_sequence_alloc_for_primitive_type {
             }
             fn sequence_copy(in_seq: &Sequence<Self>, out_seq: &mut Sequence<Self>) -> bool {
                 $(
-                    #[cfg(rosidl_buffer_bridge)]
+                    #[cfg(rosidl_buffer_support)]
                     if let Some(result) = $copy_native(in_seq, out_seq) { return result; }
                 )?
                 // SAFETY: There are no special preconditions to the sequence_copy function.
                 unsafe { $copy_func(in_seq as *const _, out_seq as *mut _) }
             }
             $(
-                #[cfg(rosidl_buffer_bridge)]
+                #[cfg(rosidl_buffer_support)]
                 fn sequence_are_equal(lhs: &Sequence<Self>, rhs: &Sequence<Self>) -> Option<bool> {
                     $equal_native(lhs, rhs)
                 }
-                #[cfg(rosidl_buffer_bridge)]
+                #[cfg(rosidl_buffer_support)]
                 fn sequence_to_cpu(seq: &Sequence<Self>) -> Result<Option<Sequence<Self>>, crate::BufferError> {
                     $cpu_native(seq)
                 }
@@ -969,7 +969,7 @@ mod tests {
         assert_eq!(bounded.as_slice(), &[1, 2]);
     }
 
-    #[cfg(all(rosidl_buffer_abi, not(rosidl_buffer_bridge)))]
+    #[cfg(all(rosidl_buffer_abi, not(rosidl_buffer_support)))]
     #[test]
     fn opaque_flag_blocks_cpu_access_without_buffer_support() {
         let mut sequence = Sequence::<u8>::new(0);

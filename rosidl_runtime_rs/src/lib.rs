@@ -31,7 +31,8 @@ pub use buffer::{BoundedVec, Buffer, PrimitiveSequenceAlloc};
 pub type BufferError = std::convert::Infallible;
 
 // Generated sources may be included by ros-env without their Cargo manifests.
-// Select buffer-only items using this runtime's feature, not the including crate's.
+// Select buffer-only items from this runtime's buffer support, which the including
+// crate cannot see as a cfg of its own.
 #[cfg(rosidl_buffer_bridge)]
 #[doc(hidden)]
 #[macro_export]

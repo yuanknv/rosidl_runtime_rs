@@ -24,7 +24,7 @@ impl<T: Serialize + SequenceAlloc> Serialize for Sequence<T> {
         }
         if self.is_rosidl_buffer() {
             return Err(serde::ser::Error::custom(
-                "serializing opaque storage requires rosidl-buffer",
+                "serializing opaque storage requires the rosidl_buffer C helpers",
             ));
         }
         let mut seq = serializer.serialize_seq(Some(self.len()))?;

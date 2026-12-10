@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::{BufferFlags, Sequence, SequenceAlloc};
-use crate::native::{ffi, CxxBuffer};
+use crate::native;
 use crate::BufferError;
 
 impl<T: SequenceAlloc> Sequence<T> {
@@ -74,17 +74,17 @@ pub(super) fn copy_sequence(source: &Sequence<u8>, target: &mut Sequence<u8>) ->
     }
     let replacement = if let Some(pointer) = source.rosidl_buffer_ptr() {
         // SAFETY: source keeps the native object alive during cloning.
-        let buffer = unsafe { &*pointer.cast::<CxxBuffer>() };
-        let mut code = 0;
-        let Ok(clone) = ffi::clone_buffer(buffer, &mut code) else {
+        let Ok(clone) = (unsafe { native::clone(pointer) }) else {
             return Some(false);
         };
-        let Some(buffer) = clone.as_ref() else {
+        // SAFETY: the clone is a live buffer owned by this function.
+        let Ok(size) = (unsafe { native::size(clone) }) else {
+            // SAFETY: nothing else refers to the clone.
+            unsafe { native::destroy(clone) };
             return Some(false);
         };
-        let size = buffer.size();
-        // SAFETY: the non-null unique pointer transfers its sole ownership.
-        unsafe { Sequence::from_owned_rosidl_buffer(clone.into_raw().cast(), size).unwrap() }
+        // SAFETY: the clone transfers its sole ownership.
+        unsafe { Sequence::from_owned_rosidl_buffer(clone, size).unwrap() }
     } else {
         let mut replacement = Sequence::default();
         if !u8::sequence_copy(source, &mut replacement) {
@@ -98,18 +98,11 @@ pub(super) fn copy_sequence(source: &Sequence<u8>, target: &mut Sequence<u8>) ->
 
 pub(super) fn sequences_equal(lhs: &Sequence<u8>, rhs: &Sequence<u8>) -> Option<bool> {
     // SAFETY: pointers borrow live native objects owned by the input sequences.
-    let lhs_buffer = lhs
-        .rosidl_buffer_ptr()
-        .map(|p| unsafe { &*p.cast::<CxxBuffer>() });
-    let rhs_buffer = rhs
-        .rosidl_buffer_ptr()
-        .map(|p| unsafe { &*p.cast::<CxxBuffer>() });
-    let mut code = 0;
-    let result = match (lhs_buffer, rhs_buffer) {
+    let result = match (lhs.rosidl_buffer_ptr(), rhs.rosidl_buffer_ptr()) {
         (None, None) => return None,
-        (Some(lhs), Some(rhs)) => ffi::are_equal(lhs, rhs, &mut code),
-        (Some(lhs), None) => ffi::equals_data(lhs, rhs.as_slice(), &mut code),
-        (None, Some(rhs)) => ffi::equals_data(rhs, lhs.as_slice(), &mut code),
+        (Some(lhs), Some(rhs)) => unsafe { native::are_equal(lhs, rhs) },
+        (Some(buffer), None) => unsafe { native::equals_data(buffer, rhs.as_slice()) },
+        (None, Some(buffer)) => unsafe { native::equals_data(buffer, lhs.as_slice()) },
     };
     Some(result.unwrap_or(false))
 }
@@ -120,12 +113,7 @@ pub(super) fn sequence_to_cpu(seq: &Sequence<u8>) -> Result<Option<Sequence<u8>>
     };
     let mut cpu = Sequence::try_new(seq.len())?;
     // SAFETY: seq retains the live byte buffer for this synchronous transfer.
-    let buffer = unsafe { &*pointer.cast::<CxxBuffer>() };
-    let mut code = 0;
-    ffi::copy_to_host(buffer, cpu.as_mut_slice(), &mut code).map_err(|_| BufferError::Native {
-        operation: "copy_to_host",
-        code,
-    })?;
+    unsafe { native::copy_to_cpu(pointer, cpu.as_mut_slice()) }?;
     Ok(Some(cpu))
 }
 
@@ -135,11 +123,8 @@ mod tests {
 
     #[test]
     fn opaque_sequence_preserves_ownership_and_materializes_explicitly() {
-        let owner = ffi::create_cpu(&[3, 5, 7]).unwrap();
-        let pointer = owner.into_raw().cast();
-        // SAFETY: the unique pointer transferred the only owning reference.
-        let sequence = unsafe { Sequence::from_owned_rosidl_buffer(pointer, 3).unwrap() };
-        assert_eq!(sequence.rosidl_buffer_ptr(), Some(pointer));
+        let sequence = native::create_cpu(&[3, 5, 7]).unwrap().into_sequence();
+        assert!(sequence.rosidl_buffer_ptr().is_some());
         assert_eq!(sequence.len(), 3);
         assert!(format!("{sequence:?}").contains("is_rosidl_buffer"));
         assert!(std::panic::catch_unwind(|| sequence.as_slice()).is_err());

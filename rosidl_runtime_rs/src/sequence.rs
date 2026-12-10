@@ -13,6 +13,27 @@ use crate::traits::{SequenceAlloc, SequenceLayout};
 #[cfg(rosidl_buffer_bridge)]
 mod buffer;
 
+impl Sequence<u8> {
+    /// Copies storage held in a backend buffer to CPU memory.
+    ///
+    /// Only an unbounded sequence of IDL `uint8` can carry a backend buffer; in a
+    /// `.msg` file that is a `uint8[]` or `char[]` field. A sequence of IDL `octet`
+    /// (`byte[]` in a `.msg` file) or of IDL `char` has the same Rust type, but the
+    /// typesupport serializes it as plain bytes, so callers pass such fields through
+    /// this before publishing.
+    /// Ordinary CPU storage is left alone, and so is everything when the ROS
+    /// installation has no buffer support.
+    #[doc(hidden)]
+    pub fn materialize_misplaced_storage(&mut self) -> Result<(), crate::BufferError> {
+        #[cfg(rosidl_buffer_bridge)]
+        if self.is_rosidl_buffer() {
+            crate::native::warn_misplaced_opaque_storage();
+            *self = std::mem::take(self).try_into_cpu()?;
+        }
+        Ok(())
+    }
+}
+
 /// An unbounded sequence.
 ///
 /// The layout of a concrete `Sequence<T>` is the same as the corresponding `Sequence` struct
